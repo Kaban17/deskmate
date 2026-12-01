@@ -34,18 +34,18 @@ def _serialize_turn(turn: AgentTurn) -> dict[str, Any]:
             )
         return {"role": "assistant", "content": blocks}
     if isinstance(turn, ToolResults):
-        return {
-            "role": "user",
-            "content": [
-                {
-                    "type": "tool_result",
-                    "tool_use_id": r.tool_use_id,
-                    "content": r.content,
-                    "is_error": r.is_error,
-                }
-                for r in turn.results
-            ],
-        }
+        blocks: list[dict[str, Any]] = [
+            {
+                "type": "tool_result",
+                "tool_use_id": r.tool_use_id,
+                "content": r.content,
+                "is_error": r.is_error,
+            }
+            for r in turn.results
+        ]
+        if turn.note and turn.note.strip():
+            blocks.append({"type": "text", "text": turn.note})
+        return {"role": "user", "content": blocks}
     raise TypeError(f"Unsupported turn type: {type(turn)!r}")
 
 

@@ -60,7 +60,7 @@ class AgentLoop:
         total_out = 0
         model = ""
 
-        for _ in range(self._max_steps):
+        for step in range(self._max_steps):
             try:
                 resp = await self._llm.complete_with_tools(self._system_prompt, turns, tools)
             except LLMError as exc:
@@ -87,11 +87,12 @@ class AgentLoop:
                 executed.append(record)
                 sources.extend(record.sources)
                 results.append(record.result)
-            turns.append(ToolResults(results=results))
+            note = _STEP_LIMIT_NOTE if step == self._max_steps - 1 else None
+            turns.append(ToolResults(results=results, note=note))
 
         # Step cap reached while tools were still requested: force one final text-only answer.
-        # Note: all tool_use calls from the last step already received their paired tool_results.
-        turns.append(ChatMessage("user", _STEP_LIMIT_NOTE))
+        # Note: all tool_use calls from the last step already received their paired tool_results,
+        # and the step-limit note was attached to that same user turn to preserve role alternation.
         try:
             final_resp = await self._llm.complete_with_tools(
                 self._system_prompt,

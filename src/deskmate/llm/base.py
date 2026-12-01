@@ -38,6 +38,7 @@ class AssistantToolCalls:
 @dataclass(frozen=True)
 class ToolResults:
     results: list[ToolResult]
+    note: str | None = None
 
 
 type AgentTurn = ChatMessage | AssistantToolCalls | ToolResults

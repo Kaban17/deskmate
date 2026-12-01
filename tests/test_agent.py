@@ -3,11 +3,12 @@ import json
 import pytest
 from qdrant_client import AsyncQdrantClient
 
-from deskmate.agent.loop import AgentLLMError, AgentLoop
+from deskmate.agent.loop import _STEP_LIMIT_NOTE, AgentLLMError, AgentLoop
 from deskmate.agent.tools import ToolContext, ToolRegistry
 from deskmate.db import repo
 from deskmate.db.seed import seed_employees
 from deskmate.llm.base import ChatMessage, LLMToolResponse, ToolCall
+from deskmate.llm.claude import _serialize_turn
 from deskmate.llm.fake import FakeLLMClient
 from deskmate.rag.embedder import FakeEmbedder
 from deskmate.rag.ingest import ingest_directory
@@ -220,7 +221,16 @@ async def test_agent_loop_enforces_max_steps_with_tool_choice_none(session_facto
     assert res.text == "У вас пока нет открытых тикетов."
     assert len(res.executed_tools) == 2
     # Final call forced tool_choice={"type": "none"}
+    final_turns = llm.tool_calls_log[-1][1]
     assert llm.tool_calls_log[-1][3] == {"type": "none"}
+    # Serialized Anthropic messages must strictly alternate user/assistant roles,
+    # with the step-limit note attached inside the final tool_result user turn.
+    serialized = [_serialize_turn(t) for t in final_turns]
+    roles = [m["role"] for m in serialized]
+    assert roles == ["user", "assistant", "user", "assistant", "user"]
+    last_blocks = serialized[-1]["content"]
+    assert last_blocks[0]["type"] == "tool_result"
+    assert last_blocks[-1] == {"type": "text", "text": _STEP_LIMIT_NOTE}
 
 
 async def test_agent_loop_preserves_executed_tools_on_mid_loop_llm_error(session_factory):
