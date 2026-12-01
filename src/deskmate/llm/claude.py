@@ -1,7 +1,52 @@
+from typing import Any
+
 import anthropic
 from anthropic import AsyncAnthropic
 
-from deskmate.llm.base import ChatMessage, LLMError, LLMResponse
+from deskmate.llm.base import (
+    AgentTurn,
+    AssistantToolCalls,
+    ChatMessage,
+    LLMError,
+    LLMResponse,
+    LLMToolResponse,
+    ToolCall,
+    ToolDefinition,
+    ToolResults,
+)
+
+
+def _serialize_turn(turn: AgentTurn) -> dict[str, Any]:
+    if isinstance(turn, ChatMessage):
+        return {"role": turn.role, "content": turn.content}
+    if isinstance(turn, AssistantToolCalls):
+        blocks: list[dict[str, Any]] = []
+        if turn.text.strip():
+            blocks.append({"type": "text", "text": turn.text})
+        for call in turn.tool_calls:
+            blocks.append(
+                {
+                    "type": "tool_use",
+                    "id": call.id,
+                    "name": call.name,
+                    "input": dict(call.arguments) if call.arguments is not None else {},
+                }
+            )
+        return {"role": "assistant", "content": blocks}
+    if isinstance(turn, ToolResults):
+        return {
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": r.tool_use_id,
+                    "content": r.content,
+                    "is_error": r.is_error,
+                }
+                for r in turn.results
+            ],
+        }
+    raise TypeError(f"Unsupported turn type: {type(turn)!r}")
 
 
 class ClaudeClient:
@@ -32,4 +77,54 @@ class ClaudeClient:
             raise LLMError("the model returned no text")
         return LLMResponse(
             text, response.model, response.usage.input_tokens, response.usage.output_tokens
+        )
+
+    async def complete_with_tools(
+        self,
+        system: str,
+        turns: list[AgentTurn],
+        tools: list[ToolDefinition],
+        *,
+        tool_choice: dict[str, Any] | None = None,
+    ) -> LLMToolResponse:
+        kwargs: dict[str, Any] = {
+            "model": self._model,
+            "max_tokens": self._max_tokens,
+            "system": system,
+            "messages": [_serialize_turn(t) for t in turns],
+            "tools": [
+                {
+                    "name": t.name,
+                    "description": t.description,
+                    "input_schema": t.input_schema,
+                }
+                for t in tools
+            ],
+        }
+        if tool_choice is not None:
+            kwargs["tool_choice"] = tool_choice
+        try:
+            response = await self._client.messages.create(**kwargs)
+        except anthropic.APIError as exc:
+            raise LLMError(str(exc)) from exc
+
+        text = "".join(b.text for b in response.content if b.type == "text")
+        tool_calls = [
+            ToolCall(
+                id=b.id,
+                name=b.name,
+                arguments=dict(b.input) if isinstance(b.input, dict) else {},
+            )
+            for b in response.content
+            if b.type == "tool_use"
+        ]
+        if not text.strip() and not tool_calls:
+            raise LLMError("the model returned neither text nor tool calls")
+        return LLMToolResponse(
+            text=text,
+            tool_calls=tool_calls,
+            stop_reason=response.stop_reason or "end_turn",
+            model=response.model,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
         )
