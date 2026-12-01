@@ -32,9 +32,11 @@ COPY --from=build /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY prompts ./prompts
+COPY data/kb ./data/kb
 
 ENV PATH=/app/.venv/bin:$PATH \
     PROMPTS_DIR=/app/prompts \
+    KB_DIR=/app/data/kb \
     PYTHONUNBUFFERED=1
 
 USER deskmate

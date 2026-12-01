@@ -4,7 +4,7 @@
 
 - **Heading-aware Markdown chunking**: splitting on `##`/`###` headings first preserves semantic boundaries and attaches document `title` and `section` metadata to every chunk, so citations read naturally (`[Отпуска, больничные и отгулы — Как оформить отпуск]`). Oversized sections fall back to paragraph splitting with character overlap.
 - **Deterministic UUID5 chunk IDs**: deriving each point ID from `f"{source}:{chunk_index}"` makes re-ingestion idempotent — unchanged chunks overwrite cleanly in place instead of creating duplicates.
-- **Isolated HTTP embedding service (`HTTPEmbedder`)**: keeping `fastembed`/`onnxruntime` in a separate Python 3.14 container keeps `app` on Python 3.15, shrinks the `app` image, and speaks the standard OpenAI `/v1/embeddings` contract so the provider can be swapped with one env var. E5 models require `"passage: "` and `"query: "` prefixes, which `HTTPEmbedder` applies centrally.
+- **Isolated HTTP embedding service (`HTTPEmbedder`)**: keeping `fastembed`/`onnxruntime` in a separate Python 3.14 container keeps `app` on Python 3.15, shrinks the `app` image, and speaks the standard OpenAI `/v1/embeddings` contract so the provider can be swapped with one env var. When an E5-family model is configured, `HTTPEmbedder` automatically applies `"passage: "` and `"query: "` prefixes centrally.
 - **Pure-Python sparse encoder + Qdrant `Modifier.IDF`**: instead of pulling another ML runtime for BM25, `SparseEncoder` computes Cyrillic-aware term-frequency vectors hashed via `blake2b` into positive 31-bit indices, and Qdrant applies IDF weighting server-side.
 
 ## What an interviewer might ask

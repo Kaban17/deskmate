@@ -58,7 +58,7 @@ def test_stage2_defaults_and_blank_admin_key(hostile_env, clean_env, monkeypatch
     assert s.qdrant_url == "http://localhost:6333"
     assert s.qdrant_collection == "deskmate_kb"
     assert s.embedding_url == "http://localhost:8001"
-    assert s.embedding_model == "intfloat/multilingual-e5-small"
+    assert s.embedding_model == "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     assert s.embedding_dim == 384
     assert s.kb_dir == "data/kb"
     assert (s.rag_top_k, s.agent_max_steps) == (5, 5)

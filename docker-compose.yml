@@ -21,19 +21,54 @@ services:
       timeout: 3s
       retries: 10
 
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  embedder:
+    build: ./services/embedder
+    environment:
+      EMBEDDING_MODEL: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+      FASTEMBED_CACHE_PATH: /cache/fastembed
+    volumes:
+      - embedder_cache:/cache/fastembed
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/health').status == 200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
   app:
     build: .
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://deskmate:deskmate@postgres:5432/deskmate
       REDIS_URL: redis://redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+      EMBEDDING_URL: http://embedder:8001
+      PROMPT_VERSION: v2
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      qdrant:
+        condition: service_started
+      embedder:
+        condition: service_started
     command: >
-      sh -c "alembic upgrade head &&
+      sh -c "alembic upgrade head && deskmate-seed &&
       exec uvicorn deskmate.main:create_app --factory --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
@@ -50,3 +85,5 @@ services:
 
 volumes:
   pgdata:
+  qdrant_data:
+  embedder_cache:

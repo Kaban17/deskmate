@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "deskmate_kb"
     embedding_url: str = "http://localhost:8001"
-    embedding_model: str = "intfloat/multilingual-e5-small"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
     kb_dir: str = "data/kb"
     rag_top_k: int = 5

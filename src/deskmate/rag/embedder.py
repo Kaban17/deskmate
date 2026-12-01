@@ -64,10 +64,13 @@ class HTTPEmbedder:
         return vectors
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return await self._request([f"passage: {t}" for t in texts])
+        if "e5" in self._model.lower():
+            texts = [f"passage: {t}" for t in texts]
+        return await self._request(texts)
 
     async def embed_query(self, text: str) -> list[float]:
-        vectors = await self._request([f"query: {text}"])
+        query = f"query: {text}" if "e5" in self._model.lower() else text
+        vectors = await self._request([query])
         return vectors[0]
 
 
