@@ -61,6 +61,9 @@ class ClaudeClient:
         self._model = model
         self._max_tokens = max_tokens
 
+    async def aclose(self) -> None:
+        await self._client.close()
+
     async def complete(self, system: str, messages: list[ChatMessage]) -> LLMResponse:
         try:
             response = await self._client.messages.create(

@@ -43,18 +43,30 @@ async def _qdrant_ok(qdrant) -> bool:
     return True
 
 
+async def _embedder_ok(embedder) -> bool:
+    if embedder is None or not hasattr(embedder, "health_check"):
+        return False
+    try:
+        return bool(await asyncio.wait_for(embedder.health_check(), CHECK_TIMEOUT_S))
+    except Exception:
+        logger.warning("embedder health check failed", exc_info=True)
+        return False
+
+
 @router.get("/health")
 async def health(request: Request, response: Response) -> dict:
-    postgres, redis, qdrant = await asyncio.gather(
+    postgres, redis, qdrant, embedder = await asyncio.gather(
         _postgres_ok(request.app.state.engine),
         _redis_ok(request.app.state.redis),
         _qdrant_ok(getattr(request.app.state, "qdrant", None)),
+        _embedder_ok(getattr(request.app.state, "embedder", None)),
     )
     if not postgres:
         response.status_code = 503
     return {
-        "status": "ok" if postgres and redis and qdrant else "degraded",
+        "status": "ok" if postgres and redis and qdrant and embedder else "degraded",
         "postgres": postgres,
         "redis": redis,
         "qdrant": qdrant,
+        "embedder": embedder,
     }

@@ -83,6 +83,11 @@ async def test_ingest_fails_fast_on_missing_directory(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         await ingest_directory(tmp_path / "missing", store, embedder)
+
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    with pytest.raises(ValueError, match="No Markdown files"):
+        await ingest_directory(empty_dir, store, embedder)
     await client.close()
 
 

@@ -182,7 +182,12 @@ class ChatService:
                     window, ToolContext(user_id=user_id, role=user_role)
                 )
             except AgentLLMError as exc:
-                await self._record_orphaned_tool_calls(dialog_id, exc.executed_tools)
+                try:
+                    await self._record_orphaned_tool_calls(dialog_id, exc.executed_tools)
+                except Exception:
+                    logger.exception(
+                        "Failed to record orphaned tool calls for dialog %s", dialog_id
+                    )
                 raise
             answer = agent_res.text
             model = agent_res.model or model

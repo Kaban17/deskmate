@@ -179,6 +179,20 @@ async def test_invalid_args_and_unknown_tool_return_tool_error(session_factory):
     assert unknown.is_error is True
 
 
+async def test_tool_registry_catches_unexpected_handler_exception():
+    class _BrokenFactory:
+        def __call__(self):
+            raise RuntimeError("db connection lost")
+
+    registry = ToolRegistry(_BrokenFactory())  # type: ignore[arg-type]
+    res = await registry.execute(
+        ToolCall("c1", "list_my_tickets", {}),
+        ToolContext(user_id=1, role="employee"),
+    )
+    assert res.is_error is True
+    assert "Внутренняя ошибка" in res.result_json
+
+
 async def test_agent_loop_enforces_max_steps_with_tool_choice_none(session_factory):
     async with session_factory() as s:
         user = await repo.get_or_create_user(s, "api:alice")

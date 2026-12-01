@@ -207,10 +207,16 @@ async def test_admin_ingest_and_health_endpoints(clean_env, redis, engine, tmp_p
         embedder=embedder,
     )
     async for c in _client(app):
-        # Health reports qdrant: True
+        # Health reports qdrant and embedder: True
         h = await c.get("/health")
         assert h.status_code == 200
-        assert h.json() == {"status": "ok", "postgres": True, "redis": True, "qdrant": True}
+        assert h.json() == {
+            "status": "ok",
+            "postgres": True,
+            "redis": True,
+            "qdrant": True,
+            "embedder": True,
+        }
 
         # Admin endpoint rejects user key and missing key
         assert (await c.post("/admin/ingest")).status_code == 401
@@ -220,6 +226,11 @@ async def test_admin_ingest_and_health_endpoints(clean_env, redis, engine, tmp_p
         ing = await c.post("/admin/ingest", headers={"X-API-Key": "admin-secret"})
         assert ing.status_code == 200
         assert ing.json() == {"files_processed": 1, "chunks_indexed": 1, "chunks_deleted": 0}
+
+        # Concurrent ingest returns 409 Conflict
+        async with app.state.ingest_lock:
+            conflict = await c.post("/admin/ingest", headers={"X-API-Key": "admin-secret"})
+            assert conflict.status_code == 409
 
         # /chat returns route and sources
         chat = await c.post(
@@ -234,7 +245,7 @@ async def test_admin_ingest_and_health_endpoints(clean_env, redis, engine, tmp_p
     await qdrant.close()
 
 
-async def test_health_degraded_when_qdrant_down(settings, fake_llm, redis, engine):
+async def test_health_degraded_when_qdrant_or_embedder_down(settings, fake_llm, redis, engine):
     broken_qdrant = MagicMock()
     broken_qdrant.get_collections = AsyncMock(side_effect=RuntimeError("qdrant down"))
     app = create_app(
@@ -243,10 +254,16 @@ async def test_health_degraded_when_qdrant_down(settings, fake_llm, redis, engin
         redis=redis,
         engine=engine,
         qdrant=broken_qdrant,
-        embedder=FakeEmbedder(dimension=32),
+        embedder=FakeEmbedder(dimension=32, fail=True),
         enable_routing=False,
     )
     async for c in _client(app):
         h = await c.get("/health")
         assert h.status_code == 200
-        assert h.json() == {"status": "degraded", "postgres": True, "redis": True, "qdrant": False}
+        assert h.json() == {
+            "status": "degraded",
+            "postgres": True,
+            "redis": True,
+            "qdrant": False,
+            "embedder": False,
+        }

@@ -101,3 +101,33 @@ def test_sparse_encoder_handles_cyrillic_stopwords_and_empty_input():
     # Stopwords / punctuation only -> empty sparse vector
     empty = enc.encode("... и в на !")
     assert empty.indices == [] and empty.values == []
+
+
+def test_chunk_markdown_ignores_headings_inside_fenced_code_blocks_and_avoids_duplicate_tail():
+    doc = (
+        "# Инструкция\n\n## Настройка\n\n```bash\n# Это комментарий, а не заголовок\necho ok\n```\n"
+    )
+    chunks = chunk_markdown("guide.md", doc, max_chars=800, overlap=100)
+    assert len(chunks) == 1
+    assert chunks[0].section == "Настройка"
+    assert "# Это комментарий" in chunks[0].content
+
+    # Long single paragraph: len=140, max_chars=80, overlap=12 -> step=68
+    # Slices should be [0:80] and [68:140] (no redundant [136:140] micro-chunk).
+    long_doc = "# Док\n\n## Раздел\n\n" + ("a" * 140)
+    long_chunks = chunk_markdown("long.md", long_doc, max_chars=80, overlap=12)
+    assert len(long_chunks) == 2
+
+
+async def test_http_embedder_rejects_wrong_dimension_and_checks_health():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1, 0.2, 0.3]}]})
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport, base_url="http://embedder") as client:
+        emb = HTTPEmbedder("http://embedder", model="m", dimension=2, client=client)
+        assert await emb.health_check() is True
+        with pytest.raises(EmbeddingError, match="dimension"):
+            await emb.embed_query("hi")

@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -10,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from deskmate.db import repo
 from deskmate.llm.base import ToolCall, ToolDefinition, ToolResult
 from deskmate.rag.retriever import KnowledgeRetriever, RetrievalError
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -163,7 +166,13 @@ class ToolRegistry:
                 result=ToolResult(tool_use_id=call.id, content=payload, is_error=True),
             )
 
-        data, is_error, sources = await handler(parsed, ctx)
+        try:
+            data, is_error, sources = await handler(parsed, ctx)
+        except Exception:
+            logger.exception("Tool %s raised an unexpected error", call.name)
+            data = {"error": f"Внутренняя ошибка инструмента {call.name}."}
+            is_error = True
+            sources = ()
         payload = _json(data)
         return ExecutedToolCall(
             tool_name=call.name,

@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -54,6 +55,7 @@ def create_app(
         own_redis = redis is None
         own_qdrant = qdrant is None
         own_embedder = embedder is None
+        own_llm = llm is None
 
         db_engine = engine if engine is not None else make_engine(cfg.database_url)
         redis_client = redis if redis is not None else build_redis(cfg.redis_url)
@@ -67,6 +69,7 @@ def create_app(
             if embedder is not None
             else HTTPEmbedder(cfg.embedding_url, cfg.embedding_model, cfg.embedding_dim)
         )
+        llm_client: LLMClient | None = None
 
         try:
             llm_client = (
@@ -93,6 +96,7 @@ def create_app(
             app.state.qdrant = qdrant_client
             app.state.qdrant_store = qdrant_store
             app.state.embedder = embedder_client
+            app.state.ingest_lock = asyncio.Lock()
             app.state.chat_service = ChatService(
                 session_factory,
                 llm_client,
@@ -136,6 +140,8 @@ def create_app(
                 if bot_started:
                     await stop_bot(app)
         finally:
+            if own_llm and isinstance(llm_client, ClaudeClient):
+                await llm_client.aclose()
             if own_embedder and isinstance(embedder_client, HTTPEmbedder):
                 await embedder_client.aclose()
             if own_qdrant:

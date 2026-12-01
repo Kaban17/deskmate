@@ -21,10 +21,12 @@ async def ingest_directory(
     *,
     sparse_encoder: SparseEncoder | None = None,
     batch_size: int = 32,
+    allow_empty: bool = False,
 ) -> IngestReport:
     """Idempotently index all Markdown files in `kb_dir` into Qdrant.
 
-    Fails fast if `kb_dir` does not exist; upserts current chunks before deleting stale IDs.
+    Fails fast if `kb_dir` does not exist or has no `.md` files (unless `allow_empty=True`);
+    upserts current chunks before deleting stale IDs.
     """
     root = Path(kb_dir)
     if not root.is_dir():
@@ -32,6 +34,8 @@ async def ingest_directory(
 
     encoder = sparse_encoder or SparseEncoder()
     files = sorted(root.glob("*.md"))
+    if not files and not allow_empty:
+        raise ValueError(f"No Markdown files found in knowledge base directory: {root}")
     all_chunks: list[Chunk] = []
     for path in files:
         text = path.read_text(encoding="utf-8")

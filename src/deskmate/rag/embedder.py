@@ -61,7 +61,19 @@ class HTTPEmbedder:
             raise EmbeddingError(f"Embedding request failed: {exc}") from exc
         if len(vectors) != len(inputs):
             raise EmbeddingError(f"Expected {len(inputs)} embeddings, got {len(vectors)}")
+        for vec in vectors:
+            if len(vec) != self._dimension:
+                raise EmbeddingError(
+                    f"Expected embedding dimension {self._dimension}, got {len(vec)}"
+                )
         return vectors
+
+    async def health_check(self) -> bool:
+        try:
+            response = await self._client.get("/health")
+            return response.status_code == 200
+        except httpx.HTTPError:
+            return False
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if "e5" in self._model.lower():
@@ -109,3 +121,6 @@ class FakeEmbedder:
 
     async def embed_query(self, text: str) -> list[float]:
         return self._embed_one(text)
+
+    async def health_check(self) -> bool:
+        return not self.fail

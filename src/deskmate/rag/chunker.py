@@ -35,6 +35,8 @@ def _split_text(text: str, max_chars: int, overlap: int) -> list[str]:
             step = max(1, max_chars - overlap)
             while start < len(para):
                 pieces.append(para[start : start + max_chars].strip())
+                if start + max_chars >= len(para):
+                    break
                 start += step
             continue
 
@@ -65,8 +67,14 @@ def chunk_markdown(
     current_section = ""
     current_lines: list[str] = []
 
+    in_code_block = False
     for line in text.splitlines():
-        match = _HEADING_RE.match(line)
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            in_code_block = not in_code_block
+            current_lines.append(line)
+            continue
+        match = None if in_code_block else _HEADING_RE.match(line)
         if match:
             level = len(match.group(1))
             heading_text = match.group(2).strip()

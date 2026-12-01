@@ -71,6 +71,7 @@ async def test_health_ok(client):
         "postgres": True,
         "redis": True,
         "qdrant": True,
+        "embedder": True,
     }
 
 
@@ -81,6 +82,7 @@ async def test_health_degraded_when_redis_down(client_with_broken_redis):
         "postgres": True,
         "redis": False,
         "qdrant": True,
+        "embedder": True,
     }
 
 
