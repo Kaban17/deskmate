@@ -14,7 +14,7 @@ async def test_chat_happy_path(client):
     r = await client.post("/chat", json={"user_id": "alice", "text": "Привет"}, headers=H)
     assert r.status_code == 200
     assert (
-        r.json().keys() == {"answer", "dialog_id", "message_id", "cached"}
+        r.json().keys() == {"answer", "dialog_id", "message_id", "cached", "route", "sources"}
         and r.json()["answer"] == "ответ"
     )
 
@@ -66,7 +66,12 @@ async def test_chat_llm_failure_is_502(client, fake_llm, caplog):
 
 async def test_health_ok(client):
     r = await client.get("/health")
-    assert r.status_code == 200 and r.json() == {"status": "ok", "postgres": True, "redis": True}
+    assert r.status_code == 200 and r.json() == {
+        "status": "ok",
+        "postgres": True,
+        "redis": True,
+        "qdrant": True,
+    }
 
 
 async def test_health_degraded_when_redis_down(client_with_broken_redis):
@@ -75,6 +80,7 @@ async def test_health_degraded_when_redis_down(client_with_broken_redis):
         "status": "degraded",
         "postgres": True,
         "redis": False,
+        "qdrant": True,
     }
 
 

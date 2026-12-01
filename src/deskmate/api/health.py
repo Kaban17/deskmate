@@ -32,15 +32,29 @@ async def _redis_ok(redis) -> bool:
     return True
 
 
+async def _qdrant_ok(qdrant) -> bool:
+    if qdrant is None:
+        return False
+    try:
+        await asyncio.wait_for(qdrant.get_collections(), CHECK_TIMEOUT_S)
+    except Exception:
+        logger.warning("qdrant health check failed", exc_info=True)
+        return False
+    return True
+
+
 @router.get("/health")
 async def health(request: Request, response: Response) -> dict:
-    postgres, redis = await asyncio.gather(
-        _postgres_ok(request.app.state.engine), _redis_ok(request.app.state.redis)
+    postgres, redis, qdrant = await asyncio.gather(
+        _postgres_ok(request.app.state.engine),
+        _redis_ok(request.app.state.redis),
+        _qdrant_ok(getattr(request.app.state, "qdrant", None)),
     )
     if not postgres:
         response.status_code = 503
     return {
-        "status": "ok" if postgres and redis else "degraded",
+        "status": "ok" if postgres and redis and qdrant else "degraded",
         "postgres": postgres,
         "redis": redis,
+        "qdrant": qdrant,
     }

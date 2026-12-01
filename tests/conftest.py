@@ -6,6 +6,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from alembic.config import Config
+from qdrant_client import AsyncQdrantClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import text
 from testcontainers.community.postgres import PostgresContainer
@@ -18,6 +19,7 @@ from deskmate.config import Settings
 from deskmate.db.session import make_engine, make_session_factory
 from deskmate.llm.fake import FakeLLMClient
 from deskmate.main import create_app
+from deskmate.rag.embedder import FakeEmbedder
 
 
 def _upgrade(url: str) -> None:
@@ -140,22 +142,58 @@ async def _client(app):
 
 @pytest_asyncio.fixture
 async def client(settings, fake_llm, redis, engine):
-    app = create_app(settings, llm=fake_llm, redis=redis, engine=engine)
-    async for c in _client(app):
-        yield c
+    qdrant = AsyncQdrantClient(":memory:")
+    app = create_app(
+        settings,
+        llm=fake_llm,
+        redis=redis,
+        engine=engine,
+        qdrant=qdrant,
+        embedder=FakeEmbedder(dimension=32),
+        enable_routing=False,
+    )
+    try:
+        async for c in _client(app):
+            yield c
+    finally:
+        await qdrant.close()
 
 
 @pytest_asyncio.fixture
 async def client_with_broken_redis(settings, fake_llm, broken_redis, engine):
-    app = create_app(settings, llm=fake_llm, redis=broken_redis, engine=engine)
-    async for c in _client(app):
-        yield c
+    qdrant = AsyncQdrantClient(":memory:")
+    app = create_app(
+        settings,
+        llm=fake_llm,
+        redis=broken_redis,
+        engine=engine,
+        qdrant=qdrant,
+        embedder=FakeEmbedder(dimension=32),
+        enable_routing=False,
+    )
+    try:
+        async for c in _client(app):
+            yield c
+    finally:
+        await qdrant.close()
 
 
 @pytest_asyncio.fixture
 async def client_with_dead_postgres(settings, fake_llm, redis):
     dead = make_engine("postgresql+asyncpg://x:x@127.0.0.1:1/x")
-    app = create_app(settings, llm=fake_llm, redis=redis, engine=dead)
-    async for c in _client(app):
-        yield c
-    await dead.dispose()
+    qdrant = AsyncQdrantClient(":memory:")
+    app = create_app(
+        settings,
+        llm=fake_llm,
+        redis=redis,
+        engine=dead,
+        qdrant=qdrant,
+        embedder=FakeEmbedder(dimension=32),
+        enable_routing=False,
+    )
+    try:
+        async for c in _client(app):
+            yield c
+    finally:
+        await qdrant.close()
+        await dead.dispose()

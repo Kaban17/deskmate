@@ -30,6 +30,8 @@ class ChatResponse(BaseModel):
     dialog_id: int
     message_id: int
     cached: bool
+    route: str = "general"
+    sources: list[str] = Field(default_factory=list)
 
 
 @router.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_api_key)])
@@ -44,4 +46,6 @@ async def chat(body: ChatRequest, service: ChatServiceDep) -> ChatResponse:
         dialog_id=result.dialog_id,
         message_id=result.message_id,
         cached=result.cached,
+        route=result.route,
+        sources=list(result.sources),
     )

@@ -17,4 +17,13 @@ def require_api_key(request: Request, x_api_key: Annotated[str | None, Header()]
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 
+def require_admin_api_key(
+    request: Request, x_api_key: Annotated[str | None, Header()] = None
+) -> None:
+    settings = request.app.state.settings
+    expected: str = settings.admin_api_key or settings.api_key
+    if x_api_key is None or not secrets.compare_digest(x_api_key.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid admin API key")
+
+
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
