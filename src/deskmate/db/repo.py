@@ -1,9 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from deskmate.db.models import Dialog, Message, User
+from deskmate.db.models import Dialog, Employee, Message, Ticket, ToolCallRecord, User
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 async def get_or_create_user(
@@ -54,6 +58,8 @@ async def add_message(
     input_tokens: int | None = None,
     output_tokens: int | None = None,
     latency_ms: int | None = None,
+    route: str | None = None,
+    sources_json: str | None = None,
     now: datetime | None = None,
 ) -> Message:
     now = now or datetime.now(UTC)
@@ -67,6 +73,8 @@ async def add_message(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         latency_ms=latency_ms,
+        route=route,
+        sources_json=sources_json,
     )
     session.add(message)
     await session.execute(update(Dialog).where(Dialog.id == dialog_id).values(last_message_at=now))
@@ -82,3 +90,116 @@ async def recent_messages(session: AsyncSession, dialog_id: int, limit: int) -> 
         .limit(limit)
     )
     return list(reversed(rows.all()))
+
+
+async def create_ticket(
+    session: AsyncSession,
+    user_id: int,
+    category: str,
+    title: str,
+    description: str,
+    *,
+    priority: str = "normal",
+    now: datetime | None = None,
+) -> Ticket:
+    now = now or datetime.now(UTC)
+    ticket = Ticket(
+        user_id=user_id,
+        category=category,
+        title=title,
+        description=description,
+        status="open",
+        priority=priority,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(ticket)
+    await session.flush()
+    return ticket
+
+
+async def list_tickets_for_user(
+    session: AsyncSession,
+    user_id: int,
+    *,
+    status: str | None = None,
+    limit: int = 20,
+) -> list[Ticket]:
+    stmt = select(Ticket).where(Ticket.user_id == user_id)
+    if status is not None:
+        stmt = stmt.where(Ticket.status == status)
+    stmt = stmt.order_by(Ticket.id.desc()).limit(limit)
+    return list((await session.scalars(stmt)).all())
+
+
+async def get_ticket(session: AsyncSession, ticket_id: int) -> Ticket | None:
+    return await session.scalar(select(Ticket).where(Ticket.id == ticket_id))
+
+
+async def update_ticket_status(
+    session: AsyncSession,
+    ticket_id: int,
+    status: str,
+    *,
+    now: datetime | None = None,
+) -> Ticket | None:
+    now = now or datetime.now(UTC)
+    ticket = await get_ticket(session, ticket_id)
+    if ticket is None:
+        return None
+    ticket.status = status
+    ticket.updated_at = now
+    await session.flush()
+    return ticket
+
+
+async def search_employees(session: AsyncSession, query: str, *, limit: int = 10) -> list[Employee]:
+    cleaned = query.strip()
+    if not cleaned:
+        return []
+    pattern = f"%{_escape_like(cleaned)}%"
+    stmt = (
+        select(Employee)
+        .where(
+            or_(
+                Employee.full_name.ilike(pattern, escape="\\"),
+                Employee.email.ilike(pattern, escape="\\"),
+                Employee.department.ilike(pattern, escape="\\"),
+            )
+        )
+        .order_by(Employee.full_name)
+        .limit(limit)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def get_employee_by_user_id(session: AsyncSession, user_id: int) -> Employee | None:
+    return await session.scalar(select(Employee).where(Employee.user_id == user_id))
+
+
+async def add_tool_call(
+    session: AsyncSession,
+    dialog_id: int,
+    tool_name: str,
+    arguments_json: str,
+    result_json: str,
+    *,
+    is_error: bool = False,
+    latency_ms: int = 0,
+    message_id: int | None = None,
+    now: datetime | None = None,
+) -> ToolCallRecord:
+    now = now or datetime.now(UTC)
+    record = ToolCallRecord(
+        dialog_id=dialog_id,
+        message_id=message_id,
+        tool_name=tool_name,
+        arguments_json=arguments_json,
+        result_json=result_json,
+        is_error=is_error,
+        latency_ms=latency_ms,
+        created_at=now,
+    )
+    session.add(record)
+    await session.flush()
+    return record

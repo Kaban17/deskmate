@@ -45,7 +45,12 @@ async def engine(postgres_url):
 async def session_factory(engine):
     yield make_session_factory(engine)
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users, dialogs, messages RESTART IDENTITY CASCADE"))
+        await conn.execute(
+            text(
+                "TRUNCATE users, dialogs, messages, tickets, employees, tool_calls "
+                "RESTART IDENTITY CASCADE"
+            )
+        )
 
 
 @pytest_asyncio.fixture
